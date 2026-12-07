@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a083d">
+<title>Happy Birthday Urvi 💜</title>
+<script>
+(function(){
+  var now = Date.now();
+  var lockAt = Date.parse("2026-12-07T21:59:00+05:30");
+  var bdayAt = Date.parse("2026-12-17T00:00:00+05:30");
+  var cls = now < lockAt ? "state-preview" : (now < bdayAt ? "state-locked" : "state-birthday");
+  document.documentElement.classList.add(cls);
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="orb o1" aria-hidden="true"></div>
+<div class="orb o2" aria-hidden="true"></div>
+<div class="orb o3" aria-hidden="true"></div>
+<div class="orb o4" aria-hidden="true"></div>
+<div class="orb o5" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"></div>
+<div class="rays" aria-hidden="true"></div>
+<div class="rays rays-rev" aria-hidden="true"></div>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="fps" aria-live="off">FPS: --</div>
+<div id="music">
+  <button id="pl" type="button" title="Play / pause music" aria-label="Play or pause music">🎵</button>
+  <button id="mu" type="button" title="Mute / unmute" aria-label="Mute or unmute sound">🔊</button>
+</div>
+
+<!-- STATE B: AUTOMATIC COUNTDOWN-ONLY LOCK SCREEN (7 Dec 2026 9:59 PM IST to 17 Dec 2026 12:00 AM IST) -->
+<div id="lockScreen" aria-hidden="true">
+  <div class="lock-halo h1"></div>
+  <div class="lock-halo h2"></div>
+  <div class="lock-halo h3"></div>
+  <div class="lock-sparkles" aria-hidden="true">
+    <span>✦</span><span>💜</span><span>✧</span><span>💙</span><span>✦</span><span>✨</span><span>✧</span><span>💜</span>
+  </div>
+  <div class="lock-inner">
+    <div class="lock-badge glass">✨ 17 DECEMBER 2026 • 12:00 AM IST ✨</div>
+    <h1 class="grad lock-title">Something Special Is Waiting For You...</h1>
+    <p class="lock-sub">A little surprise is getting ready. The magic begins at midnight! 💜</p>
+    <div class="cd lock-cd" id="lockCdGrid">
+      <div class="glass lock-card tilt"><div class="card-shine"></div><b id="lcd">00</b><span>Days</span></div>
+      <div class="glass lock-card tilt"><div class="card-shine"></div><b id="lch">00</b><span>Hours</span></div>
+      <div class="glass lock-card tilt"><div class="card-shine"></div><b id="lcm">00</b><span>Minutes</span></div>
+      <div class="glass lock-card tilt"><div class="card-shine"></div><b id="lcs">00</b><span>Seconds</span></div>
+    </div>
+    <div class="lock-progress-wrap glass">
+      <div class="lock-progress-bar" id="lockProgressBar"></div>
+    </div>
+    <p class="lock-foot">Stay tuned — the celebration unlocks automatically at midnight 💜💙</p>
+  </div>
+</div>
+
+<!-- STATE C: CINEMATIC MIDNIGHT CELEBRATION STAGE -->
+<div id="midnightStage" aria-hidden="true">
+  <div class="mid-burst"></div>
+  <div class="mid-inner">
+    <div class="mid-pill">🎆 IT'S 17 DECEMBER • MIDNIGHT MAGIC 🎆</div>
+    <h1 class="grad huge mid-title">HAPPY BIRTHDAY URVI!</h1>
+    <p class="mid-sub">Wishing the brightest, happiest birthday to a truly wonderful class sister 💜💙</p>
+    <div class="frame tilt mid-frame">
+      <div class="spin"></div>
+      <div class="frame-shine"></div>
+      <img class="photo urvi-photo" src="assets/1000088172.jpg" alt="Urvi with Tiger" decoding="async" width="380" height="507">
+    </div>
+    <button class="btn mid-btn" type="button" id="enterBdayBtn">Enter Your Birthday Celebration ✨</button>
+  </div>
+</div>
+
+<div id="intro">
+  <div class="intro-ring"></div>
+  <div class="cake-ill">🎂</div>
+  <h1 id="introH"></h1>
+  <p>A little surprise, created especially for Urvi, with lots of warmth, gratitude, and appreciation.</p>
+  <button class="btn" type="button" id="openBtn">OPEN YOUR SURPRISE ✨</button>
+</div>
+
+<main id="main">
+  <section id="hero" class="sec-hero">
+    <div class="hero-tag glass rev">✨ Celebrating Urvi • 17 December 2026 ✨</div>
+    <h2 class="grad" id="heroH"></h2>
+    <div class="frame tilt rev hero-frame">
+      <div class="spin"></div>
+      <div class="frame-shine"></div>
+      <div class="frame-sparks" aria-hidden="true"><i>✦</i><i>💜</i><i>✨</i><i>💙</i></div>
+      <img class="photo urvi-photo" src="assets/1000088172.jpg" alt="Urvi with Tiger" fetchpriority="high" decoding="async" width="380" height="507">
+    </div>
+    <p class="sub rev">Made with lots of love and respect for the sweetest class sister — Urvi 💜</p>
+  </section>
+
+  <section id="count" class="rev sec-count">
+    <h2 class="grad">The Countdown to Urvi's Birthday — 17 December 💜</h2>
+    <div class="cd">
+      <div class="glass tilt cd-card"><div class="card-shine"></div><b id="cd">0</b><span>Days</span></div>
+      <div class="glass tilt cd-card"><div class="card-shine"></div><b id="ch">0</b><span>Hours</span></div>
+      <div class="glass tilt cd-card"><div class="card-shine"></div><b id="cm">0</b><span>Minutes</span></div>
+      <div class="glass tilt cd-card"><div class="card-shine"></div><b id="cs">0</b><span>Seconds</span></div>
+    </div>
+    <p class="sub" id="countSub">Midnight, India Standard Time (12:00 AM IST)</p>
+    <button class="btn small" type="button" id="preview">Preview the midnight celebration 🎆</button>
+  </section>
+
+  <section id="bday" class="sec-bday">
+    <div class="bday-ribbons" aria-hidden="true"><span>🎀</span><span>✨</span><span>💜</span><span>💙</span><span>🎉</span></div>
+    <h2 class="grad huge">HAPPY BIRTHDAY, URVI! 🎂💜</h2>
+    <div class="frame tilt bday-frame">
+      <div class="spin"></div>
+      <div class="frame-shine"></div>
+      <img class="photo urvi-photo" src="assets/1000088172.jpg" alt="Urvi's Birthday photo with Tiger" decoding="async" width="380" height="507">
+    </div>
+    <h3 class="grad">HAPPY BIRTHDAY TO A TRULY SPECIAL CLASS SISTER — URVI! 💜</h3>
+    <div class="glass letter" id="bl"></div>
+  </section>
+
+  <section id="tiger" class="rev sec-tiger">
+    <div class="paw-trail" aria-hidden="true">
+      <span>🐾</span><span>🐾</span><span>🐾</span><span>🐾</span><span>🐾</span><span>🐾</span>
+    </div>
+    <h2 class="grad">Meet the Star of the Show — Tiger! 🐾</h2>
+    <h3 class="tiger-sub">Urvi's Favourite Companion — Tiger! 🐾</h3>
+    <div class="tiger-stage">
+      <div class="tiger-float tf1" aria-hidden="true">🐾</div>
+      <div class="tiger-float tf2" aria-hidden="true">💜</div>
+      <div class="tiger-float tf3" aria-hidden="true">🐶</div>
+      <div class="tiger-float tf4" aria-hidden="true">✨</div>
+      <div class="frame tilt small tiger-frame">
+        <div class="spin"></div>
+        <div class="frame-shine"></div>
+        <img class="photo urvi-photo" src="assets/1000088172.jpg" alt="Urvi and Tiger" decoding="async" width="320" height="427">
+      </div>
+    </div>
+    <p class="sub tiger-caption">Someone has a favourite human... and Tiger knows exactly who that is!</p>
+    <div class="tiger-note glass">Best buddy vibes, loyal paws, and pure happiness whenever Tiger is around Urvi 🐾💙</div>
+    <button class="btn" type="button" id="pet">Give Tiger a hug 🐶</button>
+    <p class="mini-status" id="petCount"></p>
+  </section>
+
+  <section id="chicken" class="rev sec-chicken">
+    <div class="food-orbit" aria-hidden="true">
+      <span class="fo1">🍗</span><span class="fo2">🍖</span><span class="fo3">✨</span><span class="fo4">🍗</span><span class="fo5">😋</span>
+    </div>
+    <h2 class="grad">Birthday Calories Don't Count! 🍗</h2>
+    <p class="sub">May your birthday be filled with happiness, endless smiles, and unlimited chicken!</p>
+    <div class="chick-stage">
+      <div class="glass chick tilt" id="chick" role="button" tabindex="0" aria-label="Serve chicken">
+        <span class="chick-main">🍗</span>
+        <span class="chick-badge">URVI'S BIRTHDAY FEAST MODE</span>
+      </div>
+    </div>
+    <p class="sub chicken-quip" id="chickenQuip">Certified rule of 17 December: Extra leg pieces are strictly mandatory for Urvi! 😋</p>
+    <button class="btn" type="button" id="chBtn">Serve more chicken 🍗</button>
+    <p class="mini-status" id="chickenCount"></p>
+  </section>
+
+  <section id="msgs" class="rev sec-msgs">
+    <h2 class="grad">Messages From My Heart For Urvi 💌</h2>
+    <p class="sub">Tap each card to flip it and uncover a heartfelt birthday note</p>
+    <div class="grid" id="cards"></div>
+    <button class="btn glow-btn" type="button" id="letterBtn">OPEN YOUR SPECIAL LETTER 💌</button>
+  </section>
+
+  <section id="cakeS" class="rev sec-cake">
+    <h2 class="grad">Make a Birthday Wish, Urvi 🎂</h2>
+    <p class="sub">Close your eyes, make your sweetest wish, and blow out the glowing candles!</p>
+    <div class="cake" id="cake" role="button" tabindex="0" aria-label="Interactive birthday cake">
+      <div class="cake-aura"></div>
+      <div class="candles">
+        <i><u></u><em class="smoke"></em></i>
+        <i><u></u><em class="smoke"></em></i>
+        <i><u></u><em class="smoke"></em></i>
+        <i><u></u><em class="smoke"></em></i>
+      </div>
+      <div class="t t1"><span class="drip"></span></div>
+      <div class="t t2"><span class="drip"></span></div>
+      <div class="t t3"><span class="drip"></span></div>
+      <div class="cake-plate"></div>
+    </div>
+    <div class="cake-actions">
+      <button class="btn" type="button" id="blow">Blow out the candles 💨</button>
+      <button class="btn small hidden" type="button" id="relight">Relight candles ✨</button>
+    </div>
+    <p class="sub" id="cakeMsg"></p>
+  </section>
+
+  <section id="giftS" class="rev sec-gift">
+    <h2 class="grad">A Surprise Gift For Urvi 🎁</h2>
+    <div class="gift-stage">
+      <div class="gift-rays" aria-hidden="true"></div>
+      <div class="gift" id="gift" role="button" tabindex="0" aria-label="Open surprise gift box">
+        <div class="glow"></div>
+        <div class="lid"><b></b></div>
+        <div class="box"><b></b></div>
+      </div>
+    </div>
+    <p class="sub" id="giftMsg">Tap the purple &amp; blue gift box to unwrap your surprise ✨</p>
+    <div class="glass gift-card hidden" id="giftRevealCard">
+      <h4>💜 A Special Birthday Promise For Urvi 💜</h4>
+      <p>No matter how busy life gets, you will always have a class brother cheering for your happiness, celebrating your wins, and wishing you nothing but peace, success, and endless smiles. Happy Birthday, Urvi! 🎂💙</p>
+    </div>
+  </section>
+
+  <section id="gal" class="rev sec-memory">
+    <h2 class="grad">Urvi's Memory Wall 📸</h2>
+    <p class="sub">Capture your favourite moments, write little stories, and build your personal birthday keepsake collection 💜</p>
+
+    <div class="mem-toolbar">
+      <button class="btn mem-add-btn" type="button" id="addMemoryBtn">+ ADD YOUR MEMORY</button>
+      <span class="mem-count glass" id="memCountBadge">Loading memories...</span>
+    </div>
+
+    <div id="memEmptyState" class="glass mem-empty hidden">
+      <div class="mem-empty-icon">📸💜</div>
+      <h3>Your Memories Belong Here, Urvi! 💜</h3>
+      <p>Add your favourite photographs and little stories to create your own collection of beautiful memories.</p>
+      <button class="btn" type="button" id="addFirstMemoryBtn">ADD YOUR FIRST MEMORY +</button>
+    </div>
+
+    <div class="grid g3" id="gallery"></div>
+
+    <p class="mem-storage-note glass">
+      🔒 <strong>Private Local Keepsake:</strong> Your uploaded photos and captions are saved directly on this device and browser using local browser storage (IndexedDB). They stay saved when you refresh or reopen this page here, without needing any login or account, and are not automatically synced to other devices.
+    </p>
+  </section>
+
+  <section id="wish" class="rev sec-wish">
+    <h2 class="grad">Birthday Wishes For Urvi ✨</h2>
+    <p class="sub">Seven heartfelt wishes for an extraordinary year ahead</p>
+    <div class="grid" id="wishes"></div>
+  </section>
+
+  <section id="finalBday" class="rev sec-final">
+    <div class="final-decor" aria-hidden="true">
+      <span>🐾</span><span>💜</span><span>✨</span><span>💙</span><span>🐶</span><span>🎂</span>
+    </div>
+    <div class="final-badge glass">🐾 With Tiger &amp; Endless Warm Wishes 🐾</div>
+    <h2 class="grad huge final-heading">HAPPY BIRTHDAY, URVI! 💜</h2>
+    <div class="frame tilt final-frame">
+      <div class="spin"></div>
+      <div class="frame-shine"></div>
+      <img class="photo urvi-photo" src="assets/1000088172.jpg" alt="Urvi and Tiger final birthday tribute" decoding="async" width="390" height="520">
+    </div>
+    <div class="glass final-message">
+      <p>Dear Urvi, as you step into another beautiful year on <strong>17 December 2026</strong>, may your days shine in your favourite shades of deep purple and sky blue, may Tiger always keep your heart smiling, may every plate of chicken taste extra delicious, and may life gently bring you every joy you truly deserve.</p>
+      <p class="final-sign">Always cheering for you — Happy Birthday once again, Urvi! 💜💙🎂</p>
+    </div>
+    <button class="btn" type="button" id="finalFireworksBtn">Launch Birthday Fireworks! 🎆</button>
+  </section>
+
+  <footer>Made with 💜 &amp; 💙 especially for Urvi • 17 December 2026</footer>
+</main>
+
+<!-- Lightbox modal (preserved & enhanced) -->
+<div id="lb" class="modal" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <button class="modal-close" type="button" id="lbClose" aria-label="Close photo">✕</button>
+  <img alt="">
+  <h4 id="lbTitle"></h4>
+  <p></p>
+  <span class="lb-date" id="lbDate"></span>
+</div>
+
+<!-- Special letter modal (preserved & enhanced) -->
+<div id="lt" class="modal" role="dialog" aria-modal="true" aria-label="Special Birthday Letter">
+  <div class="glass letter letter-modal-wrap">
+    <div class="letter-modal-head">
+      <span>💌 A Special Letter For Urvi</span>
+      <button class="modal-close inline-close" type="button" id="ltClose" aria-label="Close letter">✕</button>
+    </div>
+    <div id="ltBox"></div>
+  </div>
+</div>
+
+<!-- Memory Wall: Add / Upload Memory Modal -->
+<div id="memAddModal" class="modal" role="dialog" aria-modal="true" aria-label="Add new memory">
+  <div class="glass mem-modal-card">
+    <div class="mem-modal-head">
+      <h3 class="grad">Add Your Memory 📸</h3>
+      <button class="modal-close inline-close" type="button" id="memAddClose" aria-label="Close add memory modal">✕</button>
+    </div>
+    <label class="mem-dropzone" id="memDropzone" for="memFileInput">
+      <input type="file" id="memFileInput" accept="image/jpeg,image/jpg,image/png,image/webp" multiple hidden>
+      <span class="dz-icon">🖼️✨</span>
+      <strong>Tap to choose photos or drag &amp; drop here</strong>
+      <small>Supports JPG, JPEG, PNG, WEBP • Upload one or multiple photos</small>
+    </label>
+    <div id="memPreviewList" class="mem-preview-list"></div>
+    <div class="mem-form-group" id="memSingleMeta">
+      <label for="memTitleInput">Memory Title</label>
+      <input type="text" id="memTitleInput" class="mem-input" maxlength="80" placeholder="e.g., Birthday Smiles, Best Day Ever...">
+      <label for="memCaptionInput">Caption / Little Story</label>
+      <textarea id="memCaptionInput" class="mem-textarea" rows="3" maxlength="400" placeholder="Write a sweet memory or caption for this photo..."></textarea>
+    </div>
+    <p class="mem-error hidden" id="memAddError"></p>
+    <div class="mem-modal-actions">
+      <button type="button" class="btn small" id="memAddCancel">Cancel</button>
+      <button type="button" class="btn" id="memSaveBtn">Save Memory 💜</button>
+    </div>
+  </div>
+</div>
+
+<!-- Memory Wall: Edit / Replace Memory Modal -->
+<div id="memEditModal" class="modal" role="dialog" aria-modal="true" aria-label="Edit memory">
+  <div class="glass mem-modal-card">
+    <div class="mem-modal-head">
+      <h3 class="grad">Edit Memory ✏️</h3>
+      <button class="modal-close inline-close" type="button" id="memEditClose" aria-label="Close edit memory modal">✕</button>
+    </div>
+    <div class="mem-edit-preview-wrap">
+      <img id="memEditPreview" src="" alt="Memory preview">
+      <label class="btn small replace-photo-btn" for="memReplaceInput">🔄 Replace Photo</label>
+      <input type="file" id="memReplaceInput" accept="image/jpeg,image/jpg,image/png,image/webp" hidden>
+    </div>
+    <div class="mem-form-group">
+      <label for="memEditTitle">Title</label>
+      <input type="text" id="memEditTitle" class="mem-input" maxlength="80" placeholder="Give this memory a title">
+      <label for="memEditCaption">Caption</label>
+      <textarea id="memEditCaption" class="mem-textarea" rows="3" maxlength="400" placeholder="Write your caption here..."></textarea>
+    </div>
+    <p class="mem-error hidden" id="memEditError"></p>
+    <div class="mem-modal-actions">
+      <button type="button" class="btn small danger-btn" id="memDeleteBtn">🗑️ Delete</button>
+      <button type="button" class="btn small" id="memEditCancel">Cancel</button>
+      <button type="button" class="btn" id="memEditSaveBtn">Save Changes ✨</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notification -->
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
