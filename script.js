@@ -3,8 +3,8 @@
 const CONFIG = {
   // Birthday girl's name
   name: "Urvi",
-  // Automatic Lock: 7 Dec 2026, 9:59 PM IST
-  lockAt: "2026-12-07T21:59:00+05:30",
+  // Automatic Lock: 8 Dec 2026, 5:30 AM IST
+  lockAt: "2026-12-08T05:30:00+05:30",
   // Birthday: 17 Dec 2026, 12:00 AM midnight IST
   target: "2026-12-17T00:00:00+05:30",
   // Background music file (with gentle Web Audio fallback if file is absent)
@@ -91,6 +91,14 @@ const MEM_SEEDED_KEY = "urvi_memory_wall_seeded_v1";
 
 /* ---------- Cached frequently accessed DOM elements ---------- */
 const DOM = {
+  bootScreen: $("#bootScreen"),
+  bootStepLabel: $("#bootStepLabel"),
+  bootStepDetail: $("#bootStepDetail"),
+  bootStageTag: $("#bootStageTag"),
+  bootPercent: $("#bootPercent"),
+  bootBarFill: $("#bootBarFill"),
+  bootSteps: $("#bootSteps"),
+  bootChips: $("#bootChips"),
   fps: $("#fps"),
   pl: $("#pl"),
   mu: $("#mu"),
@@ -123,9 +131,312 @@ const DOM = {
   }
 };
 
+/* ---------- Utility helpers for real async progress & safety timeouts ---------- */
+function withTimeout(promise, ms, fallbackValue) {
+  return new Promise(resolve => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; resolve(fallbackValue); }
+    }, ms);
+    Promise.resolve(promise).then(val => {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(val); }
+    }).catch(() => {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(fallbackValue); }
+    });
+  });
+}
+
+function yieldPaint() {
+  return new Promise(resolve => {
+    if (document.hidden) { setTimeout(resolve, 16); return; }
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    const t = setTimeout(finish, 80);
+    requestAnimationFrame(() => { clearTimeout(t); finish(); });
+  });
+}
+
+/* ---------- REAL DEVICE HARDWARE SCANNER & ADAPTIVE ENGINE CONFIG ---------- */
+const DEVICE_PROFILE = {
+  cores: null,
+  memoryGB: null,
+  screenW: 0,
+  screenH: 0,
+  viewportW: 0,
+  viewportH: 0,
+  dpr: 1,
+  reducedMotion: reduce,
+  visibilityState: document.visibilityState || "visible",
+  webgl: { available: false, version: 0, maxTextureSize: 0, maxRenderbufferSize: 0, renderer: null, vendor: null, isSoftwareRenderer: false },
+  canvas2dMs: 0,
+  rafAvgMs: 16.67,
+  rafEstHz: 60,
+  capabilities: { indexedDB: false, audioContext: false, intersectionObserver: false, createImageBitmap: false, pointerFine: false, touch: false },
+  score: 70,
+  tier: "balanced"
+};
+
+const PERF_CONFIG = {
+  targetFps: 40,
+  optLevel: 0,           // 0 = full native scale, 1..3 = progressively optimized canvas DPR & GPU blur (zero removed effects)
+  maxDpr: 2,
+  dprScale: 1,
+  spriteScale: 1,
+  poolPrewarm: 360,
+  batchSprites: true,
+  lastAdjustAt: 0,
+  lowFpsStreak: 0,
+  highFpsStreak: 0
+};
+
+function detectDeviceHardware() {
+  const nav = navigator || {};
+  DEVICE_PROFILE.cores = (typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency > 0) ? nav.hardwareConcurrency : null;
+  DEVICE_PROFILE.memoryGB = (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0) ? nav.deviceMemory : null;
+  DEVICE_PROFILE.screenW = (window.screen && screen.width) || window.innerWidth || 0;
+  DEVICE_PROFILE.screenH = (window.screen && screen.height) || window.innerHeight || 0;
+  DEVICE_PROFILE.viewportW = window.innerWidth || 0;
+  DEVICE_PROFILE.viewportH = window.innerHeight || 0;
+  DEVICE_PROFILE.dpr = Math.max(1, window.devicePixelRatio || 1);
+  DEVICE_PROFILE.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  DEVICE_PROFILE.visibilityState = document.visibilityState || "visible";
+  DEVICE_PROFILE.capabilities = {
+    indexedDB: "indexedDB" in window,
+    audioContext: !!(window.AudioContext || window.webkitAudioContext),
+    intersectionObserver: "IntersectionObserver" in window,
+    createImageBitmap: typeof createImageBitmap === "function",
+    pointerFine: matchMedia("(hover: hover) and (pointer: fine)").matches,
+    touch: ("ontouchstart" in window) || (nav.maxTouchPoints > 0)
+  };
+  return DEVICE_PROFILE;
+}
+
+function probeWebGLCapabilities() {
+  const info = { available: false, version: 0, maxTextureSize: 0, maxRenderbufferSize: 0, renderer: null, vendor: null, isSoftwareRenderer: false };
+  try {
+    const testCanvas = document.createElement("canvas");
+    testCanvas.width = 64;
+    testCanvas.height = 64;
+    const opts = { alpha: true, antialias: false, powerPreference: "default", failIfMajorPerformanceCaveat: false };
+    let gl = testCanvas.getContext("webgl2", opts);
+    if (gl) {
+      info.available = true;
+      info.version = 2;
+    } else {
+      gl = testCanvas.getContext("webgl", opts) || testCanvas.getContext("experimental-webgl", opts);
+      if (gl) {
+        info.available = true;
+        info.version = 1;
+      }
+    }
+    if (gl) {
+      info.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
+      info.maxRenderbufferSize = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 0;
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        const rend = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+        const vend = gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL);
+        if (typeof rend === "string" && rend.trim()) info.renderer = rend.trim();
+        if (typeof vend === "string" && vend.trim()) info.vendor = vend.trim();
+      }
+      const combined = ((info.renderer || "") + " " + (info.vendor || "")).toLowerCase();
+      info.isSoftwareRenderer = /swiftshader|llvmpipe|softpipe|software|basic render driver|mesa offscreen/.test(combined);
+      const loseExt = gl.getExtension("WEBGL_lose_context");
+      if (loseExt) loseExt.loseContext();
+    }
+  } catch (e) {}
+  DEVICE_PROFILE.webgl = info;
+  return info;
+}
+
+function benchmarkCanvas2D() {
+  const start = performance.now();
+  try {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const g = c.getContext("2d", { alpha: true });
+    if (g) {
+      const grad = g.createRadialGradient(128, 128, 8, 128, 128, 120);
+      grad.addColorStop(0, "rgba(143,220,255,0.8)");
+      grad.addColorStop(0.5, "rgba(124,58,237,0.5)");
+      grad.addColorStop(1, "rgba(124,58,237,0)");
+      for (let i = 0; i < 65; i++) {
+        g.globalAlpha = 0.25 + (i % 5) * 0.14;
+        g.fillStyle = i % 3 === 0 ? grad : COLS[i % COLS.length];
+        g.beginPath();
+        g.arc((i * 37) % 256, (i * 53) % 256, 4 + (i % 14), 0, 6.283);
+        g.fill();
+      }
+      for (let i = 0; i < 45; i++) {
+        g.save();
+        g.translate((i * 41) % 256, (i * 29) % 256);
+        g.rotate(i * 0.4);
+        g.fillStyle = COLS[i % COLS.length];
+        g.fillRect(-5, -2.5, 10, 5);
+        g.restore();
+      }
+    }
+  } catch (e) {}
+  const elapsed = Math.max(0.1, performance.now() - start);
+  DEVICE_PROFILE.canvas2dMs = Number(elapsed.toFixed(2));
+  return DEVICE_PROFILE.canvas2dMs;
+}
+
+function measureInitialFrameTiming() {
+  return new Promise(resolve => {
+    if (document.hidden || typeof requestAnimationFrame !== "function") {
+      resolve({ avgMs: 16.67, estHz: 60 });
+      return;
+    }
+    const samples = [];
+    let prev = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      if (!samples.length) {
+        DEVICE_PROFILE.rafAvgMs = 16.67;
+        DEVICE_PROFILE.rafEstHz = 60;
+        resolve({ avgMs: 16.67, estHz: 60 });
+        return;
+      }
+      samples.sort((a, b) => a - b);
+      const mid = samples[Math.floor(samples.length / 2)];
+      const hz = Math.min(240, Math.max(20, Math.round(1000 / Math.max(4, mid))));
+      DEVICE_PROFILE.rafAvgMs = Number(mid.toFixed(2));
+      DEVICE_PROFILE.rafEstHz = hz;
+      resolve({ avgMs: DEVICE_PROFILE.rafAvgMs, estHz: hz });
+    };
+    const guard = setTimeout(finish, 360);
+    function step(ts) {
+      if (done) return;
+      if (prev) {
+        const dt = ts - prev;
+        if (dt > 2 && dt < 120) samples.push(dt);
+      }
+      prev = ts;
+      if (samples.length >= 8) finish();
+      else requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+function computeOptimizationProfile() {
+  let score = 68;
+  if (DEVICE_PROFILE.cores !== null) {
+    if (DEVICE_PROFILE.cores >= 8) score += 16;
+    else if (DEVICE_PROFILE.cores >= 6) score += 10;
+    else if (DEVICE_PROFILE.cores >= 4) score += 4;
+    else score -= 14;
+  }
+  if (DEVICE_PROFILE.memoryGB !== null) {
+    if (DEVICE_PROFILE.memoryGB >= 8) score += 12;
+    else if (DEVICE_PROFILE.memoryGB >= 4) score += 4;
+    else score -= 14;
+  }
+  if (DEVICE_PROFILE.webgl.available) {
+    score += DEVICE_PROFILE.webgl.version === 2 ? 10 : 5;
+    if (DEVICE_PROFILE.webgl.isSoftwareRenderer) score -= 24;
+    if (DEVICE_PROFILE.webgl.maxTextureSize >= 8192) score += 5;
+  } else {
+    score -= 12;
+  }
+  if (DEVICE_PROFILE.canvas2dMs <= 4) score += 12;
+  else if (DEVICE_PROFILE.canvas2dMs <= 10) score += 4;
+  else if (DEVICE_PROFILE.canvas2dMs > 22) score -= 16;
+  else if (DEVICE_PROFILE.canvas2dMs > 14) score -= 8;
+
+  if (DEVICE_PROFILE.rafAvgMs > 28) score -= 10;
+
+  score = Math.max(15, Math.min(100, Math.round(score)));
+  DEVICE_PROFILE.score = score;
+
+  const pixels = DEVICE_PROFILE.viewportW * DEVICE_PROFILE.viewportH;
+  if (score >= 84) {
+    DEVICE_PROFILE.tier = "high";
+    PERF_CONFIG.optLevel = 0;
+    PERF_CONFIG.maxDpr = pixels > 2400000 ? 1.5 : 2;
+    PERF_CONFIG.dprScale = 1;
+    PERF_CONFIG.spriteScale = 1;
+    PERF_CONFIG.poolPrewarm = 460;
+  } else if (score >= 60) {
+    DEVICE_PROFILE.tier = "balanced";
+    PERF_CONFIG.optLevel = 0;
+    PERF_CONFIG.maxDpr = pixels > 2000000 ? 1.4 : 1.75;
+    PERF_CONFIG.dprScale = 0.94;
+    PERF_CONFIG.spriteScale = 1;
+    PERF_CONFIG.poolPrewarm = 360;
+  } else {
+    DEVICE_PROFILE.tier = "efficient";
+    PERF_CONFIG.optLevel = 1;
+    PERF_CONFIG.maxDpr = 1.35;
+    PERF_CONFIG.dprScale = 0.85;
+    PERF_CONFIG.spriteScale = 0.85;
+    PERF_CONFIG.poolPrewarm = 280;
+  }
+  applyOptimizationLevel(PERF_CONFIG.optLevel, false);
+  return PERF_CONFIG;
+}
+
+function applyOptimizationLevel(level, resizeCanvasNow) {
+  const clamped = Math.max(0, Math.min(3, level));
+  PERF_CONFIG.optLevel = clamped;
+  const body = document.body;
+  body.classList.remove("perf-opt-1", "perf-opt-2", "perf-opt-3");
+  if (clamped > 0) body.classList.add("perf-opt-" + clamped);
+
+  const scaleTable = [1.0, 0.9, 0.82, 0.75];
+  const tierFactor = DEVICE_PROFILE.tier === "efficient" ? 0.92 : 1.0;
+  PERF_CONFIG.dprScale = Math.max(0.72, scaleTable[clamped] * tierFactor);
+
+  if (resizeCanvasNow && W > 0 && H > 0) {
+    applyCanvasResolution();
+  }
+}
+
+/* ---------- Boot Screen Progress UI Controller ---------- */
+const BOOT_STEPS_TEXT = {
+  1: { title: "STEP 1 — ANALYSING YOUR DEVICE", detail: "Inspecting available CPU, memory, display, and browser capabilities..." },
+  2: { title: "STEP 2 — TESTING GRAPHICS PERFORMANCE", detail: "Probing WebGL support, Canvas 2D throughput, and frame timing..." },
+  3: { title: "STEP 3 — OPTIMISING ANIMATION ENGINE", detail: "Configuring the 40 FPS scheduler, object pools, and adaptive renderer..." },
+  4: { title: "STEP 4 — PREPARING VISUAL EFFECTS", detail: "Building particle sprite atlases, depth layers, and birthday assets..." },
+  5: { title: "STEP 5 — FINALISING EXPERIENCE", detail: "Verifying timeline state and launching your celebration..." }
+};
+
+let bootProgressValue = 0;
+function updateBootUI(stepNum, pct, detailOverride) {
+  bootProgressValue = Math.max(bootProgressValue, Math.min(100, Math.round(pct)));
+  const meta = BOOT_STEPS_TEXT[stepNum] || BOOT_STEPS_TEXT[1];
+  if (DOM.bootStepLabel) DOM.bootStepLabel.textContent = meta.title;
+  if (DOM.bootStepDetail) DOM.bootStepDetail.textContent = detailOverride || meta.detail;
+  if (DOM.bootStageTag) DOM.bootStageTag.textContent = `Stage ${stepNum} of 5`;
+  if (DOM.bootPercent) DOM.bootPercent.textContent = bootProgressValue + "%";
+  if (DOM.bootBarFill) DOM.bootBarFill.style.width = bootProgressValue + "%";
+
+  if (DOM.bootSteps) {
+    DOM.bootSteps.querySelectorAll("li").forEach(li => {
+      const s = Number(li.dataset.step);
+      li.classList.toggle("done", s < stepNum || bootProgressValue === 100);
+      li.classList.toggle("active", s === stepNum && bootProgressValue < 100);
+      const badge = $("i", li);
+      if (badge) badge.textContent = (s < stepNum || bootProgressValue === 100) ? "✓" : String(s);
+    });
+  }
+}
+
+function addBootChip(text) {
+  if (!DOM.bootChips || !text) return;
+  const span = document.createElement("span");
+  span.className = "boot-chip";
+  span.textContent = text;
+  DOM.bootChips.append(span);
+}
+
 /* ---------- Resilient Urvi & Tiger Photograph Resolver ---------- */
 let resolvedUrviPhotoSrc = CONFIG.featuredPhoto.src;
-let photoProbeStarted = false;
 let photoProbePromise = null;
 
 function applyResolvedPhotoToDom(url) {
@@ -147,7 +458,6 @@ function applyResolvedPhotoToDom(url) {
 
 function resolveUrviPhotoPath() {
   if (photoProbePromise) return photoProbePromise;
-  photoProbeStarted = true;
   photoProbePromise = new Promise(resolve => {
     const list = CONFIG.photoCandidates;
     let idx = 0;
@@ -161,7 +471,11 @@ function resolveUrviPhotoPath() {
       probe.onload = () => {
         if (probe.naturalWidth > 0) {
           applyResolvedPhotoToDom(candidate);
-          resolve(candidate);
+          if (typeof probe.decode === "function") {
+            probe.decode().catch(() => {}).finally(() => resolve(candidate));
+          } else {
+            resolve(candidate);
+          }
         } else {
           tryNext();
         }
@@ -184,17 +498,12 @@ function attachPhotoLoad(im) {
   const onErr = () => {
     if (im.classList.contains("urvi-photo") || im.dataset.isFeatured === "1") {
       resolveUrviPhotoPath().then(url => {
-        if (url && im.getAttribute("src") !== url) {
-          im.src = url;
-        }
+        if (url && im.getAttribute("src") !== url) im.src = url;
       });
     }
   };
-  if (im.complete && im.naturalWidth > 0) {
-    ok();
-  } else if (im.complete && im.naturalWidth === 0) {
-    onErr();
-  }
+  if (im.complete && im.naturalWidth > 0) ok();
+  else if (im.complete && im.naturalWidth === 0) onErr();
   im.addEventListener("load", ok);
   im.addEventListener("error", onErr);
 }
@@ -291,17 +600,19 @@ DOM.mu.onclick = () => {
   DOM.mu.textContent = muted ? "🔇" : "🔊";
 };
 
-/* ---------- High-Efficiency Particle Engine (Strict 40 FPS Target + Offscreen Sprite Cache + Pooling) ---------- */
+/* ---------- High-Efficiency Particle Engine (Strict 40 FPS Target + Batched Sprite Atlas + Pooling + Adaptive Monitor) ---------- */
 const cv = $("#bg"), cx = cv.getContext("2d", { alpha: true });
 const FPS_CAP = 40, INTERVAL = 1000 / FPS_CAP; // 25ms target update interval
 const COLS = ["#8fdcff", "#c4a6ff", "#ffffff", "#7c3aed", "#4fb8ff", "#ff9ee0", "#a78bfa", "#bae6fd"];
 
 let W = 0, H = 0, lastResizeW = 0, lastResizeH = 0;
-let bgp = [], fx = [], fxPool = [], trails = [];
+let bgp = [], fx = [], fxPool = [], trails = [], trailPool = [];
+let bgBuckets = { bokeh: [], dust: [], star: [], sparkle: [], heart: [], diamond: [] };
 let last = 0, raf = 0, frames = 0, fpsT = 0, lastReportedFps = -1;
+let workTimeAccum = 0, workFrames = 0;
 let ptrX = 0, ptrY = 0, curPtrX = 0, curPtrY = 0;
+let spritesReady = false;
 
-/* Pre-rendered offscreen sprite atlas (identical visual quality, far lower per-frame CPU cost) */
 const SPRITES = { bokeh: {}, heart: {}, star: {}, sparkle: {}, dust: {} };
 function makeSprite(size, paintFn) {
   const c = document.createElement("canvas");
@@ -311,9 +622,16 @@ function makeSprite(size, paintFn) {
   return c;
 }
 function buildSpriteCache() {
+  const sc = PERF_CONFIG.spriteScale || 1;
+  const szBokeh = Math.round(64 * sc);
+  const szHeart = Math.round(36 * sc);
+  const szStar = Math.round(24 * sc);
+  const szSparkle = Math.round(32 * sc);
+  const szDust = Math.round(16 * sc);
+
   for (let i = 0; i < COLS.length; i++) {
     const col = COLS[i];
-    SPRITES.bokeh[col] = makeSprite(64, (g, mid) => {
+    SPRITES.bokeh[col] = makeSprite(szBokeh, (g, mid) => {
       const grad = g.createRadialGradient(mid, mid, 2, mid, mid, mid - 2);
       grad.addColorStop(0, col);
       grad.addColorStop(0.72, col);
@@ -321,23 +639,26 @@ function buildSpriteCache() {
       g.fillStyle = grad;
       g.beginPath(); g.arc(mid, mid, mid - 2, 0, 6.283); g.fill();
     });
-    SPRITES.heart[col] = makeSprite(36, (g, mid) => {
-      const s = 10;
+    SPRITES.heart[col] = makeSprite(szHeart, (g, mid) => {
+      const s = 10 * sc;
+      const off = 4 * sc;
       g.fillStyle = col;
-      g.beginPath(); g.moveTo(mid, mid - 4 + s * .3);
-      g.bezierCurveTo(mid, mid - 4 - s * .2, mid - s, mid - 4 - s * .2, mid - s, mid - 4 + s * .35);
-      g.bezierCurveTo(mid - s, mid - 4 + s * .9, mid, mid - 4 + s * 1.1, mid, mid - 4 + s * 1.4);
-      g.bezierCurveTo(mid, mid - 4 + s * 1.1, mid + s, mid - 4 + s * .9, mid + s, mid - 4 + s * .35);
-      g.bezierCurveTo(mid + s, mid - 4 - s * .2, mid, mid - 4 - s * .2, mid, mid - 4 + s * .3);
+      g.beginPath(); g.moveTo(mid, mid - off + s * .3);
+      g.bezierCurveTo(mid, mid - off - s * .2, mid - s, mid - off - s * .2, mid - s, mid - off + s * .35);
+      g.bezierCurveTo(mid - s, mid - off + s * .9, mid, mid - off + s * 1.1, mid, mid - off + s * 1.4);
+      g.bezierCurveTo(mid, mid - off + s * 1.1, mid + s, mid - off + s * .9, mid + s, mid - off + s * .35);
+      g.bezierCurveTo(mid + s, mid - off - s * .2, mid, mid - off - s * .2, mid, mid - off + s * .3);
       g.fill();
     });
-    SPRITES.star[col] = makeSprite(24, (g, mid) => {
+    SPRITES.star[col] = makeSprite(szStar, (g, mid, full) => {
+      const pad = Math.max(1, Math.round(2 * sc));
+      const th = Math.max(1.5, 2 * sc);
       g.fillStyle = col;
-      g.fillRect(2, mid - 1, 20, 2);
-      g.fillRect(mid - 1, 2, 2, 20);
+      g.fillRect(pad, mid - th * .5, full - pad * 2, th);
+      g.fillRect(mid - th * .5, pad, th, full - pad * 2);
     });
-    SPRITES.sparkle[col] = makeSprite(32, (g, mid) => {
-      const r = 13;
+    SPRITES.sparkle[col] = makeSprite(szSparkle, (g, mid) => {
+      const r = 13 * sc;
       g.fillStyle = col;
       g.beginPath();
       g.moveTo(mid, mid - r); g.lineTo(mid + r * .28, mid - r * .28);
@@ -346,13 +667,23 @@ function buildSpriteCache() {
       g.lineTo(mid - r, mid); g.lineTo(mid - r * .28, mid - r * .28);
       g.closePath(); g.fill();
     });
-    SPRITES.dust[col] = makeSprite(16, (g, mid) => {
+    SPRITES.dust[col] = makeSprite(szDust, (g, mid) => {
       g.fillStyle = col;
-      g.beginPath(); g.arc(mid, mid, 5, 0, 6.283); g.fill();
+      g.beginPath(); g.arc(mid, mid, Math.max(2, 5 * sc), 0, 6.283); g.fill();
     });
   }
+  spritesReady = true;
 }
-buildSpriteCache();
+
+function prewarmObjectPools() {
+  const targetFx = PERF_CONFIG.poolPrewarm || 360;
+  while (fxPool.length < targetFx) {
+    fxPool.push({ k: "", x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, g: 0, dr: 1, rot: 0, vr: 0, s: 1, c: "#fff", life: 0, max: 1, ch: "" });
+  }
+  while (trailPool.length < 8) {
+    trailPool.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, c: "#fff" });
+  }
+}
 
 /* Preserved helper for compatibility */
 function heart(x, y, s) {
@@ -373,18 +704,39 @@ function allocFx(k, x, y, vx, vy, g, dr, rot, vr, s, c, life, max, ch) {
   fx.push(f);
 }
 
+function applyCanvasResolution() {
+  const rawDpr = Math.min(devicePixelRatio || 1, PERF_CONFIG.maxDpr || 2);
+  const effDpr = Math.max(0.75, rawDpr * (PERF_CONFIG.dprScale || 1));
+  const nextW = Math.max(1, Math.round(W * effDpr));
+  const nextH = Math.max(1, Math.round(H * effDpr));
+  if (cv.width !== nextW || cv.height !== nextH) {
+    cv.width = nextW;
+    cv.height = nextH;
+  }
+  cx.setTransform(effDpr, 0, 0, effDpr, 0, 0);
+}
+
+function rebuildBgBuckets() {
+  bgBuckets.bokeh.length = 0;
+  bgBuckets.dust.length = 0;
+  bgBuckets.star.length = 0;
+  bgBuckets.sparkle.length = 0;
+  bgBuckets.heart.length = 0;
+  bgBuckets.diamond.length = 0;
+  for (let i = 0, len = bgp.length; i < len; i++) {
+    const p = bgp[i];
+    if (bgBuckets[p.k]) bgBuckets[p.k].push(p);
+  }
+}
+
 function resize(force) {
   const nw = innerWidth, nh = innerHeight;
-  // Ignore tiny mobile browser address-bar height jitters during scroll
   if (!force && nw === lastResizeW && Math.abs(nh - lastResizeH) < 110) return;
   lastResizeW = nw; lastResizeH = nh;
   W = nw; H = nh;
-  // Smart DPR scaling: crisp on Retina & mobile while keeping 4K fill-rate smooth
-  const rawDpr = devicePixelRatio || 1;
-  const r = (W * H > 2100000) ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2);
-  cv.width = Math.round(W * r);
-  cv.height = Math.round(H * r);
-  cx.setTransform(r, 0, 0, r, 0, 0);
+  applyCanvasResolution();
+
+  if (!spritesReady) buildSpriteCache();
 
   const density = reduce ? 40 : Math.min(340, Math.max(130, Math.floor(W * H / 4200)));
   if (bgp.length === density) {
@@ -413,19 +765,20 @@ function resize(force) {
       spr: SPRITES[k] ? SPRITES[k][col] : null
     };
   });
+  rebuildBgBuckets();
 }
 
 function spawnShootingStar() {
   const fromLeft = Math.random() > .5;
-  trails.push({
-    x: fromLeft ? rand(0, W * .4) : rand(W * .6, W),
-    y: rand(0, H * .35),
-    vx: (fromLeft ? 1 : -1) * rand(280, 480),
-    vy: rand(120, 260),
-    life: rand(.65, 1.15),
-    max: 1.15,
-    c: pick(["#8fdcff", "#d8b4fe", "#ffffff"])
-  });
+  const tr = trailPool.length ? trailPool.pop() : {};
+  tr.x = fromLeft ? rand(0, W * .4) : rand(W * .6, W);
+  tr.y = rand(0, H * .35);
+  tr.vx = (fromLeft ? 1 : -1) * rand(280, 480);
+  tr.vy = rand(120, 260);
+  tr.life = rand(.65, 1.15);
+  tr.max = 1.15;
+  tr.c = pick(["#8fdcff", "#d8b4fe", "#ffffff"]);
+  trails.push(tr);
 }
 
 function update(dt, t) {
@@ -452,6 +805,7 @@ function update(dt, t) {
     tr.y += tr.vy * dt;
     tr.life -= dt;
     if (tr.life <= 0) {
+      if (trailPool.length < 12) trailPool.push(tr);
       trails[i] = trails[trails.length - 1];
       trails.pop();
     }
@@ -469,7 +823,7 @@ function update(dt, t) {
     f.life -= dt;
     if (f.k === "ribbon") f.x += Math.sin(tRib + f.rot) * 45 * dt;
     if (f.life <= 0 || f.y > H + 80) {
-      if (fxPool.length < 900) fxPool.push(f);
+      if (fxPool.length < 1000) fxPool.push(f);
       fx[i] = fx[fx.length - 1];
       fx.pop();
     }
@@ -482,39 +836,59 @@ function draw(t) {
   const parX = curPtrX * 22;
   const parY = curPtrY * 18;
 
-  for (let i = 0, len = bgp.length; i < len; i++) {
-    const p = bgp[i];
-    const px = p.x + parX * p.z;
-    const py = p.y + parY * p.z;
+  // Batched rendering by particle category to minimize state switches
+  let list = bgBuckets.bokeh;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
     const tw = .5 + .5 * Math.sin(tTw + p.ph);
-
-    if (p.k === "bokeh") {
-      cx.globalAlpha = .08 + .09 * tw;
-      const d = p.r * 2;
-      cx.drawImage(p.spr, px - p.r, py - p.r, d, d);
-    } else if (p.k === "heart") {
-      cx.globalAlpha = .32 + .36 * tw;
-      const sz = p.r * 3.8;
-      cx.drawImage(p.spr, px - sz * .5, py - sz * .5, sz, sz);
-    } else if (p.k === "star") {
-      cx.globalAlpha = .3 + .7 * tw;
-      const sz = p.r * 2.4;
-      cx.drawImage(p.spr, px - sz * .5, py - sz * .5, sz, sz);
-    } else if (p.k === "sparkle") {
-      cx.globalAlpha = .35 + .65 * tw;
-      const sz = p.r * (2.3 + .7 * tw);
-      cx.drawImage(p.spr, px - sz * .5, py - sz * .5, sz, sz);
-    } else if (p.k === "diamond") {
-      cx.globalAlpha = .2 + .35 * tw;
-      cx.save(); cx.translate(px, py); cx.rotate(p.rot);
-      cx.strokeStyle = p.c; cx.lineWidth = 1.2;
-      cx.strokeRect(-p.r * .6, -p.r * .6, p.r * 1.2, p.r * 1.2);
-      cx.restore();
-    } else {
-      cx.globalAlpha = .24 + .34 * tw;
-      const sz = p.r * 1.9;
-      cx.drawImage(p.spr, px - sz * .5, py - sz * .5, sz, sz);
-    }
+    cx.globalAlpha = .08 + .09 * tw;
+    const d = p.r * 2;
+    cx.drawImage(p.spr, p.x + parX * p.z - p.r, p.y + parY * p.z - p.r, d, d);
+  }
+  list = bgBuckets.dust;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
+    const tw = .5 + .5 * Math.sin(tTw + p.ph);
+    cx.globalAlpha = .24 + .34 * tw;
+    const sz = p.r * 1.9;
+    cx.drawImage(p.spr, p.x + parX * p.z - sz * .5, p.y + parY * p.z - sz * .5, sz, sz);
+  }
+  list = bgBuckets.star;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
+    const tw = .5 + .5 * Math.sin(tTw + p.ph);
+    cx.globalAlpha = .3 + .7 * tw;
+    const sz = p.r * 2.4;
+    cx.drawImage(p.spr, p.x + parX * p.z - sz * .5, p.y + parY * p.z - sz * .5, sz, sz);
+  }
+  list = bgBuckets.sparkle;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
+    const tw = .5 + .5 * Math.sin(tTw + p.ph);
+    cx.globalAlpha = .35 + .65 * tw;
+    const sz = p.r * (2.3 + .7 * tw);
+    cx.drawImage(p.spr, p.x + parX * p.z - sz * .5, p.y + parY * p.z - sz * .5, sz, sz);
+  }
+  list = bgBuckets.heart;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
+    const tw = .5 + .5 * Math.sin(tTw + p.ph);
+    cx.globalAlpha = .32 + .36 * tw;
+    const sz = p.r * 3.8;
+    cx.drawImage(p.spr, p.x + parX * p.z - sz * .5, p.y + parY * p.z - sz * .5, sz, sz);
+  }
+  list = bgBuckets.diamond;
+  cx.lineWidth = 1.2;
+  for (let i = 0, len = list.length; i < len; i++) {
+    const p = list[i];
+    const tw = .5 + .5 * Math.sin(tTw + p.ph);
+    cx.globalAlpha = .2 + .35 * tw;
+    cx.save();
+    cx.translate(p.x + parX * p.z, p.y + parY * p.z);
+    cx.rotate(p.rot);
+    cx.strokeStyle = p.c;
+    cx.strokeRect(-p.r * .6, -p.r * .6, p.r * 1.2, p.r * 1.2);
+    cx.restore();
   }
 
   for (let i = 0, len = trails.length; i < len; i++) {
@@ -573,23 +947,59 @@ function draw(t) {
   cx.globalAlpha = 1;
 }
 
+/* Continuous post-startup adaptive performance monitor (gradual, hysteresis-stabilized, zero removed animations) */
+function evaluateAdaptivePerformance(measuredFps, avgWorkMs, nowTs) {
+  if (document.hidden || reduce) return;
+  if (nowTs - PERF_CONFIG.lastAdjustAt < 8000) return;
+
+  if (measuredFps < 37 || avgWorkMs > 16) {
+    PERF_CONFIG.lowFpsStreak++;
+    PERF_CONFIG.highFpsStreak = 0;
+    if (PERF_CONFIG.lowFpsStreak >= 3 && PERF_CONFIG.optLevel < 3) {
+      PERF_CONFIG.lowFpsStreak = 0;
+      PERF_CONFIG.lastAdjustAt = nowTs;
+      applyOptimizationLevel(PERF_CONFIG.optLevel + 1, true);
+    }
+  } else if (measuredFps >= 39 && avgWorkMs < 10) {
+    PERF_CONFIG.highFpsStreak++;
+    PERF_CONFIG.lowFpsStreak = 0;
+    if (PERF_CONFIG.highFpsStreak >= 6 && PERF_CONFIG.optLevel > 0) {
+      PERF_CONFIG.highFpsStreak = 0;
+      PERF_CONFIG.lastAdjustAt = nowTs;
+      applyOptimizationLevel(PERF_CONFIG.optLevel - 1, true);
+    }
+  } else {
+    PERF_CONFIG.lowFpsStreak = 0;
+    PERF_CONFIG.highFpsStreak = 0;
+  }
+}
+
 function loop(t) {
   raf = requestAnimationFrame(loop);
   const el = t - last;
   // Strict 40 FPS frame limiter (~25ms target interval)
   if (el < INTERVAL - 1.2) return;
   last = t - Math.min(Math.max(0, el - INTERVAL), INTERVAL);
+
+  const workStart = performance.now();
   update(Math.min(el, 100) * 0.001, t);
   draw(t);
+  workTimeAccum += (performance.now() - workStart);
+  workFrames++;
+
   frames++;
   const fpsElapsed = t - fpsT;
   if (fpsElapsed >= 1000) {
     const actualFps = Math.round(frames * 1000 / fpsElapsed);
+    const avgWork = workFrames ? (workTimeAccum / workFrames) : 0;
     if (actualFps !== lastReportedFps) {
       lastReportedFps = actualFps;
       DOM.fps.textContent = "FPS: " + actualFps;
     }
+    evaluateAdaptivePerformance(actualFps, avgWork, t);
     frames = 0;
+    workTimeAccum = 0;
+    workFrames = 0;
     fpsT = t;
   }
 }
@@ -598,6 +1008,8 @@ function startLoop() {
   if (raf) return; // Prevent duplicate animation loops
   last = fpsT = performance.now();
   frames = 0;
+  workTimeAccum = 0;
+  workFrames = 0;
   raf = requestAnimationFrame(loop);
 }
 function stopLoop() {
@@ -617,9 +1029,6 @@ addEventListener("pointermove", e => {
   ptrX = (e.clientX / Math.max(1, W) - .5) * 2;
   ptrY = (e.clientY / Math.max(1, H) - .5) * 2;
 }, { passive: true });
-
-resize(true);
-startLoop();
 
 /* ---------- Celebration & Particle Effects (Pooled) ---------- */
 function confetti(x = W / 2, y = H / 3, n = 150) {
@@ -674,42 +1083,48 @@ function typeText(el, text, speed = 28) {
 
 /* ---------- Build content ---------- */
 const name = CONFIG.name;
-const words = (name + "'s Birthday Is Here!").split(" ");
-DOM.introH.innerHTML = words.map((w, i) => `<span style="animation-delay:${.2 + i * .15}s">${w}</span>`).join(" ");
-DOM.heroH.textContent = name + "'s Birthday Is Here!";
-DOM.bl.textContent = CONFIG.letter;
+let contentBuilt = false;
+function buildBirthdayContent() {
+  if (contentBuilt) return;
+  contentBuilt = true;
 
-const cardsFrag = document.createDocumentFragment();
-CONFIG.messages.forEach((m, i) => {
-  const c = document.createElement("div");
-  c.className = "card";
-  c.setAttribute("role", "button");
-  c.setAttribute("tabindex", "0");
-  c.innerHTML = `<div class="ci"><div class="fa glass"><i>${m[0]}</i><span>${m[1]}</span><small>Tap to flip</small></div><div class="bk glass">${m[2]}</div></div>`;
-  const toggleCard = () => { c.classList.toggle("f"); tone(660 + i * 40, .2); };
-  c.onclick = toggleCard;
-  c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(); } };
-  cardsFrag.append(c);
-});
-$("#cards").append(cardsFrag);
+  const words = (name + "'s Birthday Is Here!").split(" ");
+  DOM.introH.innerHTML = words.map((w, i) => `<span style="animation-delay:${.2 + i * .15}s">${w}</span>`).join(" ");
+  DOM.heroH.textContent = name + "'s Birthday Is Here!";
+  DOM.bl.textContent = CONFIG.letter;
 
-const wishesFrag = document.createDocumentFragment();
-CONFIG.wishes.forEach(w => {
-  const d = document.createElement("div");
-  d.className = "glass wc rev";
-  d.innerHTML = `<i>${w[0]}</i><h4>${w[1]}</h4><p>${w[2]}</p>`;
-  wishesFrag.append(d);
-});
-$("#wishes").append(wishesFrag);
+  const cardsFrag = document.createDocumentFragment();
+  CONFIG.messages.forEach((m, i) => {
+    const c = document.createElement("div");
+    c.className = "card";
+    c.setAttribute("role", "button");
+    c.setAttribute("tabindex", "0");
+    c.innerHTML = `<div class="ci"><div class="fa glass"><i>${m[0]}</i><span>${m[1]}</span><small>Tap to flip</small></div><div class="bk glass">${m[2]}</div></div>`;
+    const toggleCard = () => { c.classList.toggle("f"); tone(660 + i * 40, .2); };
+    c.onclick = toggleCard;
+    c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(); } };
+    cardsFrag.append(c);
+  });
+  $("#cards").append(cardsFrag);
 
-document.querySelectorAll("img.photo").forEach(attachPhotoLoad);
-resolveUrviPhotoPath();
+  const wishesFrag = document.createDocumentFragment();
+  CONFIG.wishes.forEach(w => {
+    const d = document.createElement("div");
+    d.className = "glass wc rev";
+    d.innerHTML = `<i>${w[0]}</i><h4>${w[1]}</h4><p>${w[2]}</p>`;
+    wishesFrag.append(d);
+  });
+  $("#wishes").append(wishesFrag);
+
+  document.querySelectorAll("img.photo").forEach(attachPhotoLoad);
+  document.querySelectorAll(".rev").forEach(el => io.observe(el));
+  document.querySelectorAll(".tilt").forEach(bindTilt);
+}
 
 /* ---------- Reveal on scroll + 3D tilt (Desktop hover + touch-safe) ---------- */
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
 }), { threshold: .08 });
-document.querySelectorAll(".rev").forEach(el => io.observe(el));
 
 const hasFinePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
 function bindTilt(el) {
@@ -735,7 +1150,6 @@ function bindTilt(el) {
     el.style.transform = "";
   }, { passive: true });
 }
-document.querySelectorAll(".tilt").forEach(bindTilt);
 
 /* ---------- Lightbox ---------- */
 function openLightbox(src, title, caption, dateStr) {
@@ -874,6 +1288,7 @@ const VALID_MIME = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 18 * 1024 * 1024;
 
 let memDbPromise = null;
+let memInitialized = false;
 let memObjectUrls = [];
 let memCache = [];
 let pendingUploadFiles = [];
@@ -1009,7 +1424,6 @@ function renderMemoryWall(memories) {
   grid.append(frag);
 }
 
-/* Event delegation on Memory Wall grid (zero per-card listener leaks) */
 DOM.gallery.addEventListener("click", e => {
   const fig = e.target.closest("figure.tile");
   if (!fig) return;
@@ -1035,9 +1449,12 @@ DOM.gallery.addEventListener("click", e => {
 });
 
 async function initMemoryWall() {
-  const resolvedSrc = await resolveUrviPhotoPath();
+  if (memInitialized) return;
+  memInitialized = true;
+  const resolvedSrc = await withTimeout(resolveUrviPhotoPath(), 1800, CONFIG.featuredPhoto.src);
   try {
-    let items = await dbGetAllMemories();
+    let items = await withTimeout(dbGetAllMemories(), 2000, null);
+    if (items === null) throw new Error("Timed out reading local memory database.");
     const seeded = localStorage.getItem(MEM_SEEDED_KEY) === "1";
     if (!seeded && items.length === 0) {
       const featured = {
@@ -1054,7 +1471,6 @@ async function initMemoryWall() {
       localStorage.setItem(MEM_SEEDED_KEY, "1");
       items = [featured];
     } else {
-      // Keep previously seeded featured memory synced with resolved working photo path
       for (let i = 0; i < items.length; i++) {
         if (items[i].isFeatured && !items[i].blob && items[i].defaultSrc !== resolvedSrc) {
           items[i].defaultSrc = resolvedSrc;
@@ -1074,7 +1490,6 @@ async function initMemoryWall() {
       createdAt: Date.now()
     }];
     renderMemoryWall(fallback);
-    showToast("Local storage is restricted in this browser mode — photos may not persist after reload.", 4500);
   }
 }
 
@@ -1336,6 +1751,7 @@ DOM.memEditModal.onclick = e => { if (e.target.id === "memEditModal") closeEditM
 window.addEventListener("beforeunload", clearMemoryObjectUrls);
 
 /* ---------- THREE-STATE SYSTEM + EXACT IST COUNTDOWN (Independent of Animation Loop) ---------- */
+let bootComplete = false;
 let currentSiteState = null;
 let celebrated = false;
 let celebrationInterval = 0;
@@ -1349,7 +1765,6 @@ function getSiteState(nowMs) {
   return "BIRTHDAY";
 }
 
-/* Zero-reflow alternating pop animation (eliminates forced synchronous layout) */
 function setN(id, v) {
   const el = DOM.cdEls[id];
   if (!el) return;
@@ -1387,6 +1802,7 @@ function applySiteState(nextState, fromState) {
     lockEl.setAttribute("aria-hidden", "true");
     lockEl.classList.remove("lock-enter", "lock-exit");
     DOM.heroH.textContent = name + "'s Birthday Is Here!";
+    initMemoryWall();
   } else if (nextState === "LOCKED") {
     closeAllModals();
     clearInterval(celebrationInterval);
@@ -1395,7 +1811,7 @@ function applySiteState(nextState, fromState) {
     body.classList.add("state-locked");
     lockEl.setAttribute("aria-hidden", "false");
     lockEl.classList.remove("lock-exit");
-    if (fromState === "PREVIEW") {
+    if (fromState === "PREVIEW" && bootComplete) {
       lockEl.classList.add("lock-enter");
     }
   } else if (nextState === "BIRTHDAY") {
@@ -1405,8 +1821,9 @@ function applySiteState(nextState, fromState) {
     DOM.countSub.textContent = "It's 17 December — Happy Birthday, Urvi! 🎉💜";
     DOM.intro.classList.add("hidden");
     DOM.main.classList.add("on");
+    initMemoryWall();
 
-    if (fromState === "LOCKED") {
+    if (fromState === "LOCKED" && bootComplete) {
       lockEl.classList.add("lock-exit");
       setTimeout(() => {
         lockEl.classList.remove("lock-exit", "lock-enter");
@@ -1501,7 +1918,7 @@ function tick() {
     setN("cd", days); setN("ch", hours); setN("cm", mins); setN("cs", secs);
   }
 
-  if (diff === 0 && !celebrated && state === "BIRTHDAY") {
+  if (bootComplete && diff === 0 && !celebrated && state === "BIRTHDAY") {
     celebrate(Date.now() - TARGET > 15000);
   }
 }
@@ -1519,19 +1936,133 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* Single unified visibilitychange handler (prevents duplicate listeners) */
 document.addEventListener("visibilitychange", () => {
+  DEVICE_PROFILE.visibilityState = document.visibilityState || "visible";
   if (document.hidden) {
     stopLoop();
   } else {
-    startLoop();
+    if (bootComplete) startLoop();
     tick();
   }
 });
 window.addEventListener("focus", tick, { passive: true });
 window.addEventListener("pageshow", tick, { passive: true });
 
-// Initialize everything
-initMemoryWall();
-tick();
-setInterval(tick, 250);
+/* ---------- REAL HARDWARE-SCANNING STARTUP SEQUENCE ---------- */
+function finishBootTransition() {
+  if (bootComplete) return;
+  bootComplete = true;
+
+  // Re-check exact timestamp right before revealing website so state transitions are never missed
+  tick();
+
+  document.documentElement.classList.remove("state-booting");
+  document.body.classList.remove("state-booting");
+
+  if (DOM.bootScreen) {
+    DOM.bootScreen.classList.add("boot-exit");
+    setTimeout(() => {
+      DOM.bootScreen.classList.add("hidden");
+      DOM.bootScreen.classList.remove("boot-exit");
+    }, 780);
+  }
+}
+
+async function runSmartStartup() {
+  // Hard safety guard: never allow the loading screen to stay stuck indefinitely
+  const failsafe = setTimeout(() => {
+    if (!bootComplete) {
+      if (!contentBuilt) buildBirthdayContent();
+      if (!spritesReady) buildSpriteCache();
+      resize(true);
+      startLoop();
+      updateBootUI(5, 100, "Ready to celebrate!");
+      finishBootTransition();
+    }
+  }, 6000);
+
+  try {
+    // STEP 1 — ANALYSING YOUR DEVICE (0% -> 20%)
+    updateBootUI(1, 5);
+    await yieldPaint();
+    detectDeviceHardware();
+    if (DEVICE_PROFILE.cores !== null) addBootChip(`CPU: ${DEVICE_PROFILE.cores} threads`);
+    if (DEVICE_PROFILE.memoryGB !== null) addBootChip(`RAM: ${DEVICE_PROFILE.memoryGB} GB`);
+    updateBootUI(1, 13, `Detected ${DEVICE_PROFILE.viewportW}×${DEVICE_PROFILE.viewportH} viewport (${DEVICE_PROFILE.dpr.toFixed(1)}× DPR)...`);
+    addBootChip(`Display: ${DEVICE_PROFILE.screenW}×${DEVICE_PROFILE.screenH} @ ${DEVICE_PROFILE.dpr.toFixed(1)}×`);
+    await yieldPaint();
+    updateBootUI(1, 20, "Device & browser capability inspection complete.");
+
+    // STEP 2 — TESTING GRAPHICS PERFORMANCE (20% -> 45%)
+    updateBootUI(2, 24);
+    await yieldPaint();
+    const glInfo = probeWebGLCapabilities();
+    addBootChip(glInfo.available ? `WebGL${glInfo.version} Ready` : "Canvas 2D Mode");
+    updateBootUI(2, 31, glInfo.available ? `WebGL${glInfo.version} verified (max texture ${glInfo.maxTextureSize}px). Running Canvas 2D test...` : "Running Canvas 2D rendering benchmark...");
+    await yieldPaint();
+
+    const c2dMs = benchmarkCanvas2D();
+    updateBootUI(2, 38, `Canvas benchmark: ${c2dMs} ms. Measuring live frame cadence...`);
+    await yieldPaint();
+
+    await withTimeout(measureInitialFrameTiming(), 450, { avgMs: 16.67, estHz: 60 });
+    updateBootUI(2, 45, `Graphics check complete (~${DEVICE_PROFILE.rafEstHz} Hz display cadence).`);
+
+    // STEP 3 — OPTIMISING ANIMATION ENGINE (45% -> 65%)
+    updateBootUI(3, 52);
+    await yieldPaint();
+    computeOptimizationProfile();
+    addBootChip(`Profile: ${DEVICE_PROFILE.tier.toUpperCase()} • Target 40 FPS`);
+    updateBootUI(3, 59, `Configured ${DEVICE_PROFILE.tier} profile for 40 FPS target. Pre-warming particle pools...`);
+    await yieldPaint();
+
+    prewarmObjectPools();
+    updateBootUI(3, 65, "40 FPS scheduler & zero-GC object pools ready.");
+
+    // STEP 4 — PREPARING VISUAL EFFECTS (65% -> 88%)
+    updateBootUI(4, 71);
+    await yieldPaint();
+    buildSpriteCache();
+    updateBootUI(4, 77, "Offscreen particle sprites compiled. Building multi-layer depth field...");
+    await yieldPaint();
+
+    resize(true);
+    buildBirthdayContent();
+    updateBootUI(4, 83, "Visual effects & interactive sections initialized. Preparing assets...");
+    await yieldPaint();
+
+    // Respect LOCKED mode privacy: only preload photo & Memory Wall when not in LOCKED state
+    const currentStateNow = getSiteState(Date.now());
+    if (currentStateNow !== "LOCKED") {
+      await withTimeout(Promise.all([resolveUrviPhotoPath(), initMemoryWall()]), 2000, null);
+    }
+    updateBootUI(4, 88, "Visual effects & assets prepared.");
+
+    // STEP 5 — FINALISING EXPERIENCE (88% -> 100%)
+    updateBootUI(5, 93);
+    await yieldPaint();
+
+    startLoop();
+    await yieldPaint();
+
+    // Start independent countdown clock and apply exact current state
+    tick();
+    setInterval(tick, 250);
+
+    updateBootUI(5, 100, "Everything is ready — launching now! 💜");
+    await yieldPaint();
+  } catch (err) {
+    if (!contentBuilt) buildBirthdayContent();
+    if (!spritesReady) buildSpriteCache();
+    resize(true);
+    startLoop();
+    tick();
+    setInterval(tick, 250);
+    updateBootUI(5, 100, "Ready to launch! 💜");
+  } finally {
+    clearTimeout(failsafe);
+    finishBootTransition();
+  }
+}
+
+runSmartStartup();

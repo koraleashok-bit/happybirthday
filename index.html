@@ -8,10 +8,10 @@
 <script>
 (function(){
   var now = Date.now();
-  var lockAt = Date.parse("2026-12-07T21:59:00+05:30");
+  var lockAt = Date.parse("2026-12-08T05:30:00+05:30");
   var bdayAt = Date.parse("2026-12-17T00:00:00+05:30");
   var cls = now < lockAt ? "state-preview" : (now < bdayAt ? "state-locked" : "state-birthday");
-  document.documentElement.classList.add(cls);
+  document.documentElement.classList.add("state-booting", cls);
 })();
 </script>
 <link rel="stylesheet" href="style.css">
@@ -32,7 +32,48 @@
   <button id="mu" type="button" title="Mute / unmute" aria-label="Mute or unmute sound">🔊</button>
 </div>
 
-<!-- STATE B: AUTOMATIC COUNTDOWN-ONLY LOCK SCREEN (7 Dec 2026 9:59 PM IST to 17 Dec 2026 12:00 AM IST) -->
+<!-- REAL HARDWARE SCANNING & ENGINE PREPARATION LOADING SCREEN -->
+<div id="bootScreen" role="status" aria-live="polite" aria-label="Preparing Urvi's Birthday Experience">
+  <div class="boot-orb bo1" aria-hidden="true"></div>
+  <div class="boot-orb bo2" aria-hidden="true"></div>
+  <div class="boot-halo bh1" aria-hidden="true"></div>
+  <div class="boot-halo bh2" aria-hidden="true"></div>
+  <div class="boot-particles" aria-hidden="true">
+    <span>✦</span><span>💜</span><span>✧</span><span>💙</span><span>✨</span>
+    <span>✦</span><span>✧</span><span>💜</span><span>💙</span><span>✨</span>
+  </div>
+  <div class="boot-card glass">
+    <div class="boot-spinner" aria-hidden="true">
+      <div class="boot-ring r1"></div>
+      <div class="boot-ring r2"></div>
+      <div class="boot-core">💜</div>
+    </div>
+    <p class="boot-kicker">URVI'S BIRTHDAY EXPERIENCE • SMART ENGINE</p>
+    <h1 class="grad boot-heading" id="bootStepLabel">STEP 1 — ANALYSING YOUR DEVICE</h1>
+    <p class="boot-detail" id="bootStepDetail">Inspecting available CPU, memory, display, and browser capabilities...</p>
+
+    <div class="boot-progress-head">
+      <span class="boot-progress-tag" id="bootStageTag">Stage 1 of 5</span>
+      <strong class="boot-percent" id="bootPercent">0%</strong>
+    </div>
+    <div class="boot-bar-track" aria-hidden="true">
+      <div class="boot-bar-fill" id="bootBarFill"></div>
+      <div class="boot-bar-glow"></div>
+    </div>
+
+    <ol class="boot-steps" id="bootSteps">
+      <li data-step="1" class="active"><i>1</i><span>Analysing your device</span></li>
+      <li data-step="2"><i>2</i><span>Testing graphics performance</span></li>
+      <li data-step="3"><i>3</i><span>Optimising animation engine</span></li>
+      <li data-step="4"><i>4</i><span>Preparing visual effects</span></li>
+      <li data-step="5"><i>5</i><span>Finalising experience</span></li>
+    </ol>
+
+    <div class="boot-chips" id="bootChips" aria-label="Detected browser capabilities"></div>
+  </div>
+</div>
+
+<!-- STATE B: AUTOMATIC COUNTDOWN-ONLY LOCK SCREEN (8 Dec 2026 5:30 AM IST to 17 Dec 2026 12:00 AM IST) -->
 <div id="lockScreen" aria-hidden="true">
   <div class="lock-halo h1"></div>
   <div class="lock-halo h2"></div>
